@@ -46,7 +46,13 @@ def stamps(raw, texts, model='gemini-3.5-flash'):
                     {'n': 'INTEGER', 'inicio': 'NUMBER', 'fim': 'NUMBER'}, len(texts))
         ba.save(store, json.dumps(reply).encode())
     times = {t['n']: t for t in json.loads(store.read_text(encoding='utf-8'))}
-    return [(times[n]['fim'] + times[n + 1]['inicio']) / 2 for n in range(1, len(texts))]
+    rate, data = wavfile.read(raw)
+    clock = max(t['fim'] for t in times.values()) > len(data) / rate + 2  # às vezes 1:10,3 vem como 110.3
+
+    def sec(t):
+        return t // 100 * 60 + t % 100 if clock else t
+
+    return [(sec(times[n]['fim']) + sec(times[n + 1]['inicio'])) / 2 for n in range(1, len(texts))]
 
 
 def audio_part(path):

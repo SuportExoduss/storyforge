@@ -1,0 +1,19 @@
+# Ambiente de áudio (Python 3.14 em .venv).
+# python -m venv .venv
+# .venv\Scripts\python -m pip install -r tools\requirements.txt
+# .venv\Scripts\python -m pip install --no-deps --ignore-requires-python kokoro-onnx==0.6.1
+# Modelo (GitHub thewh1teagle/kokoro-onnx): kokoro-v1.0.onnx e voices-v1.0.bin em assets\voices\
+attrs==26.1.0
+cloudpickle==3.1.3
+dlinfo==2.0.0
+espeakng-loader==0.2.4
+flatbuffers==25.12.19
+joblib==1.6.0
+numpy==2.5.5
+onnxruntime==1.32.0
+packaging==26.4
+phonemizer==3.6.0
+protobuf==7.36.2
+pyloudnorm==0.2.0
+scipy==1.18.1
+typing_extensions==4.16.0

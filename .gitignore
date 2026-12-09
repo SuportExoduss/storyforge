@@ -1,0 +1,13 @@
+node_modules/
+cache/
+output/
+.env*
+.venv/
+assets/voices/
+public/audio/
+# obras de terceiros e arquivos com DRM nunca vão para o Git
+*.acsm
+*.pdf
+*.epub
+.venv-voz/
+__pycache__/

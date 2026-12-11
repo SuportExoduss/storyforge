@@ -186,6 +186,21 @@ const head = (ctx: Ctx, cx: number, cy: number, c: Character, s: CharacterState)
     shape(ctx, 'M-4 -126C-14 -178 -58 -188 -70 -152C-46 -164 -30 -146 -30 -124Z', '#7A5F48');
     fill(ctx, HEAD, 'rgba(105,74,50,0.42)');
   }
+  if (c.glasses) {
+    line(ctx, 'M-66 6Q-90 90 -40 150', 3, c.glasses); // cordão
+    line(ctx, 'M-66 6L-6 4', 5, c.glasses);
+    for (const x of [12, 78]) line(ctx, oval(x, 8, 24, 21), 5, c.glasses);
+    line(ctx, 'M36 4Q45 -2 54 4', 5, c.glasses);
+  }
+  if (c.helmet) {
+    shape(ctx, 'M-120 -40C-132 -176 126 -184 128 -44L158 -36L-134 -30Z', c.helmet);
+    line(ctx, 'M4 -150V-46', 6, 'rgba(0,0,0,0.25)');
+  }
+  if (c.headlamp) {
+    shape(ctx, 'M-112 -60Q4 -86 120 -64L120 -44Q4 -66 -112 -40Z', '#2B2B2E');
+    shape(ctx, 'M96 -82H140V-28H96Z', '#3A3A3E');
+    fill(ctx, oval(140, -55, 9, 18), '#FFF2B0');
+  }
   if (c.cap) {
     shape(ctx, 'M-114 -66C-124 -160 108 -172 118 -76L150 -62L-108 -56Z', c.cap);
     fill(ctx, oval(34, -92, 12, 14), PALETTE.warm);
@@ -222,6 +237,13 @@ export const drawCharacter = (ctx: Ctx, s: CharacterState) => {
     } else {
       line(ctx, `M-18 ${sy - 4}Q6 ${sy + 20} 30 ${sy - 4}`, 5);
     }
+    if (c.vest) {
+      shape(ctx, `M-50 ${hy + 8}L-62 ${sy + 36}Q-60 ${sy - 2} -24 ${sy - 8}L-4 ${sy + 40}L-6 ${hy + 22}Z`, c.vest);
+      shape(ctx, `M50 ${hy + 12}L62 ${sy + 38}Q62 ${sy} 32 ${sy - 8}L22 ${sy + 40}L24 ${hy + 24}Z`, c.vest);
+      fill(ctx, `M-56 ${hy - 50}L-6 ${hy - 46}V${hy - 32}L-56 ${hy - 36}Z`, '#E9E4DA');
+      fill(ctx, `M24 ${hy - 44}L54 ${hy - 48}V${hy - 34}L24 ${hy - 30}Z`, '#E9E4DA');
+    }
+    if (c.shawl) shape(ctx, `M-66 ${sy + 44}Q-64 ${sy - 14} -22 ${sy - 14}L30 ${sy - 14}Q68 ${sy - 6} 68 ${sy + 44}Q40 ${sy + 120} 4 ${sy + 130}Q-36 ${sy + 110} -66 ${sy + 44}Z`, c.shawl);
   };
 
   ctx.save();

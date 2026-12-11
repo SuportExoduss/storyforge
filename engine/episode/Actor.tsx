@@ -40,10 +40,10 @@ export const makeActor = <W extends string>(cast: Record<W, Character>) => ({s, 
   return <CharacterSprite x={x} y={y} z={z} flip={flip} scale={scale} light={light} shadow={shadow} state={state} />;
 };
 
-export const Dog = ({pose, x, y, z, flip, light = 'night', walk, eyes}: {pose: DogState['pose']; x: number; y?: number; z: number; flip?: boolean; light?: Light; walk?: number; eyes?: number}) => {
+export const Dog = ({pose, x, y, z, flip, light = 'night', walk, eyes, coat}: {pose: DogState['pose']; x: number; y?: number; z: number; flip?: boolean; light?: Light; walk?: number; eyes?: number; coat?: DogState['coat']}) => {
   const frame = useCurrentFrame();
   return (
-    <DogSprite x={x} y={y} z={z} flip={flip} light={light} state={{pose, walk, eyeOpen: eyes ?? blink(frame + 31), breath: Math.sin(frame * 0.09), wag: pose === 'lie' ? 0 : frame * 0.25}} />
+    <DogSprite x={x} y={y} z={z} flip={flip} light={light} state={{pose, walk, eyeOpen: eyes ?? blink(frame + 31), breath: Math.sin(frame * 0.09), wag: pose === 'lie' ? 0 : frame * 0.25, coat}} />
   );
 };
 

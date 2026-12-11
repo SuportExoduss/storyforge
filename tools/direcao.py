@@ -44,3 +44,5 @@ for sid, title, _, _, _, falas, _ in script.SCENES:
         total += 1
 (folder / 'DIRECAO_DE_VOZ.md').write_text('\n'.join(out) + '\n', encoding='utf-8')
 print(f'ok: {total} falas, {len(acting.ELENCO)} vozes')
+if not any(cue[0] == '#pausa' for *_, effects in script.SCENES for cue in effects):
+    print('AVISO: falta a pausa do canal (cena com o marcador #pausa; ver a skill criar-video).')

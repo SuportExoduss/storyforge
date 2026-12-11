@@ -8,7 +8,9 @@ import hashlib
 import importlib.util
 import json
 import math
+import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -28,6 +30,9 @@ SR = 48000
 FPS = 30
 TARGET_LUFS = -15.0  # confortável; o YouTube normaliza em -14
 CEILING_DB = -1.8
+RITMO = 1.15  # velocidade de entrega de todo vídeo (falas e pausas); um episódio pode trocar com RITMO no script.py
+TTS_POR_DIA = 100  # cota de pedidos de voz do Gemini no nível 1; ajuste se o seu nível for outro
+TTS_USO = ROOT / 'cache' / 'tts-gemini-uso.txt'  # uma linha por pedido atendido
 
 # Ajustes de cada episódio, preenchidos por configure() a partir do script.py (todos opcionais):
 SAY = {}  # PRONUNCIA: grafia só para o motor de voz local; a legenda usa o texto original
@@ -213,9 +218,21 @@ def gemini_post(url, body=None):
             time.sleep(45)
 
 
+def quota_day():
+    return time.strftime('%Y-%m-%d', time.gmtime(time.time() - 8 * 3600))  # a cota vira à meia-noite do Pacífico
+
+
+def used_today():
+    """Pedidos de voz já feitos neste computador no dia da cota."""
+    return TTS_USO.read_text().split().count(quota_day()) if TTS_USO.exists() else 0
+
+
 def gemini_audio(body):
     """Blocos WAV da resposta."""
     reply = gemini_post('interactions', body)
+    TTS_USO.parent.mkdir(parents=True, exist_ok=True)
+    with TTS_USO.open('a') as log:
+        log.write(quota_day() + '\n')
     return [base64.b64decode(c['data']) for s in reply['steps'] if s['type'] == 'model_output'
             for c in s['content'] if c['type'] == 'audio']
 
@@ -321,6 +338,19 @@ def voice_chain(x, who, studio=False):
         x = butter(butter(x, 'highpass', 380, 3), 'lowpass', 3300, 3)
     x = butter(x, 'lowpass', 11000)
     return fade(level(x, -20 + SPEAKER_GAIN.get(who, 0)), 0.008, 0.04)
+
+
+def tempo(x, ritmo):
+    """Acelera a fala sem mudar o tom, com o atempo do ffmpeg que vem com o Remotion."""
+    if ritmo == 1:
+        return x
+    ffmpeg = next((ROOT / 'node_modules' / '@remotion').glob('compositor-*/ffmpeg*'))
+    folder = ROOT / 'cache' / 'tmp'
+    folder.mkdir(parents=True, exist_ok=True)
+    source, result = folder / f'ritmo-{os.getpid()}.wav', folder / f'ritmo-{os.getpid()}-ok.wav'
+    wavfile.write(source, SR, (np.clip(x, -1, 1) * 32767).astype(np.int16))
+    subprocess.run([ffmpeg, '-v', 'error', '-y', '-i', source, '-af', f'atempo={ritmo}', '-c:a', 'pcm_s16le', result], check=True)
+    return wavfile.read(result)[1].astype(np.float64) / 32767
 
 
 def median_f0(clips):
@@ -486,6 +516,66 @@ def sfx(name):
     if name == 'clock':
         bell = ping([392, 784, 1048, 1568], 0.7, 2.0, [1, 0.5, 0.3, 0.15])
         return series(4.2, [(0, bell, 1), (1.1, bell, 0.9), (2.2, bell, 0.8)])
+    # --- enchente (O Térreo Já Não Existe)
+    if name == 'buzina':  # buzina presa, falhando
+        d = 2.4
+        x = np.tanh(3 * (np.sin(2 * np.pi * 415 * t(d)) + np.sin(2 * np.pi * 498 * t(d))))
+        gate = np.clip(np.sin(2 * np.pi * 1.7 * t(d)) * 4 + 3, 0, 1)
+        return fade(butter(x, 'bandpass', [300, 2600]) * uniform_filter1d(gate, 300), 0.01, 0.15)
+    if name == 'raspao':  # metal raspando no concreto
+        d = 1.6
+        freq = 520 + 260 * np.sin(2 * np.pi * 0.9 * t(d)) + 90 * np.sin(2 * np.pi * 31 * t(d))
+        x = butter(saw(freq), 'bandpass', [700, 3200]) * 0.6 + butter(noise(d, r), 'bandpass', [1200, 5000]) * 0.5
+        return fade(x * np.sin(np.pi * t(d) / d), 0.03, 0.1)
+    if name == 'agua':  # água batendo e escorrendo
+        d = 2.6
+        slosh = butter(noise(d, r), 'bandpass', [150, 1300]) * (0.4 + 0.6 * np.sin(np.pi * t(d) / d) ** 2) * (0.6 + 0.4 * np.sin(2 * np.pi * 1.3 * t(d)))
+        items = [(0, slosh, 1)] + [(r.uniform(0.1, 2.2), ping([r.uniform(500, 1100)], 0.03, 0.12), r.uniform(0.1, 0.35)) for _ in range(9)]
+        return series(d, items)
+    if name == 'puxao':  # sucção, o mergulho e o silêncio
+        d = 1.5
+        k = t(d)
+        suck = butter(noise(d, r), 'lowpass', 900) * np.clip(k / 0.8, 0, 1) ** 2 * (k < 0.85)
+        gulp = np.sin(2 * np.pi * np.cumsum(140 - 90 * t(0.4) / 0.4) / SR) * np.exp(-t(0.4) / 0.1)
+        return series(d, [(0, suck, 0.8), (0.82, gulp, 1.2), (0.82, burst(0.3, 0.05, r, hi=600), 0.9)])
+    if name == 'andante':  # assinatura: borracha molhada que range
+        d = 2.2
+        freq = 58 + 14 * np.sin(2 * np.pi * 0.6 * t(d))
+        groan = butter(saw(freq) * (0.6 + 0.4 * np.sin(2 * np.pi * 9 * t(d))), 'bandpass', [90, 700]) * np.sin(np.pi * t(d) / d)
+        wet = [(r.uniform(0.1, 1.9), burst(0.05, 0.008, r, lo=900, hi=4000), r.uniform(0.2, 0.5)) for _ in range(7)]
+        return series(d, [(0, fade(groan, 0.2, 0.3), 1)] + wet)
+    if name == 'rosnado':
+        d = 1.6
+        x = butter(saw(105 + 12 * np.sin(2 * np.pi * 2 * t(d))) + noise(d, r) * 0.3, 'bandpass', [140, 950])
+        return fade(x * (0.55 + 0.45 * np.sin(2 * np.pi * 29 * t(d))) * np.sin(np.pi * t(d) / d) ** 0.7, 0.05, 0.1)
+    if name == 'lanterna_afunda':  # tchibum, bolhas subindo
+        def bubble(f0):
+            return np.sin(2 * np.pi * np.cumsum(f0 + 2500 * t(0.05)) / SR) * np.exp(-t(0.05) / 0.015)
+        items = [(0, burst(0.3, 0.06, r, hi=1200), 1), (0, ping([90], 0.08, 0.3), 0.8)]
+        items += [(0.15 + i * 0.13 + r.uniform(0, 0.08), bubble(r.uniform(500, 1200)), 0.4 * 0.86 ** i) for i in range(14)]
+        return series(2.3, items)
+    if name == 'batida_porta':  # punhos no portão de metal da garagem
+        hit = ping([82, 210, 560], 0.16, 0.7, [1, 0.5, 0.25]) + burst(0.7, 0.02, r, hi=1500) * 0.7
+        return series(2.2, [(at, hit, g) for at, g in ((0, 1), (0.38, 0.9), (0.74, 1), (1.4, 0.7))])
+    if name == 'goteira':
+        def drop(f0):
+            return np.sin(2 * np.pi * np.cumsum(f0 + 1600 * t(0.07)) / SR) * np.exp(-t(0.07) / 0.02)
+        return series(3.2, [(i * 0.72 + r.uniform(0, 0.15), drop(r.uniform(700, 1000)), r.uniform(0.6, 1)) for i in range(4)])
+    if name == 'pano':  # lençol sendo sacudido ou rasgado em tiras
+        d = 0.9
+        wob = np.abs(butter(noise(d, r), 'lowpass', 14)) * 10
+        return fade(butter(noise(d, r), 'bandpass', [350, 3200]) * wob * np.sin(np.pi * t(d) / d), 0.02, 0.06)
+    if name == 'motor_barco':  # motor de popa que chega e para
+        d = 4.0
+        k = t(d) / d
+        x = butter(saw(48 + 6 * np.sin(2 * np.pi * 0.4 * t(d))) * (0.6 + 0.4 * np.sign(np.sin(2 * np.pi * 24 * t(d)))), 'lowpass', 900)
+        return fade((x + butter(noise(d, r), 'bandpass', [400, 2000]) * 0.25) * np.minimum(1, k * 3) * np.minimum(1, (1 - k) * 4), 0.1, 0.3)
+    if name == 'radio':  # rádio da equipe: chiado picotado e bipe
+        d = 1.3
+        n = int(d * SR)
+        chop = uniform_filter1d((r.uniform(0, 1, n // 600 + 1) > 0.35).repeat(600)[:n].astype(float), 120)
+        hiss = butter(noise(d, r), 'bandpass', [900, 3200]) * chop
+        return series(d, [(0, hiss, 0.7), (0, burst(0.08, 0.02, r, lo=1500), 1), (1.05, ping([1400], 0.06, 0.2), 0.5)])
     raise ValueError(f'efeito desconhecido: {name}')
 
 
@@ -585,6 +675,20 @@ def ambience(kind, d):
             out[:, ch] += np.roll(cricket, ch * 400)
     elif kind == 'casa':  # geladeira
         out += (np.sin(2 * np.pi * 60 * t(d)) * 0.05 + np.sin(2 * np.pi * 120 * t(d)) * 0.045)[:, None]
+    elif kind == 'enchente':  # água correndo na rua, sem trégua
+        for ch in range(2):
+            out[:, ch] += butter(noise(d, r), 'bandpass', [180, 1600]) * (0.7 + 0.3 * np.sin(2 * np.pi * 0.11 * t(d) + ch * 2))
+    elif kind == 'calor':  # zunido de calor (cigarras) sobre a água parada
+        buzz = butter(noise(d, r), 'bandpass', [4800, 6800]) * (0.5 + 0.5 * np.sin(2 * np.pi * 42 * t(d))) * (0.6 + 0.4 * np.sin(2 * np.pi * 0.07 * t(d)))
+        for ch in range(2):
+            out[:, ch] += np.roll(buzz, ch * 700) * 0.35 + butter(noise(d, r), 'bandpass', [150, 600]) * 0.25
+    elif kind == 'abrigo':  # sala fechada, água lá fora e pingos
+        for ch in range(2):
+            out[:, ch] = out[:, ch] * 0.6 + butter(noise(d, r), 'lowpass', 220) * 0.5
+        at = 0.6
+        while at < d - 0.3:
+            place(out, ping([r.uniform(800, 1100)], 0.02, 0.1), at, 0.12)
+            at += r.uniform(1.2, 3.5)
     return fade(out, min(0.5, d / 3), min(0.6, d / 3))
 
 
@@ -635,6 +739,13 @@ def build(script_path):
     scenes, clock, by_speaker = [], 0.0, {}
     local = getattr(ep, 'VOZ', None) == 'chatterbox'
     acting = None if getattr(ep, 'VOZ', None) in ('chatterbox', 'kokoro') else gemini_acting(folder)
+    ritmo = getattr(ep, 'RITMO', RITMO)
+    if acting:  # voz do Gemini só entra pelo dub_gemini.py (junta falas, confere e conta a cota)
+        missing = [f'{sid}.{i + 1}' for sid, *_, falas, _ in ep.SCENES for i, (who, text, *_) in enumerate(falas)
+                   for said, voice, style in [gemini_line(acting, sid, i, who, text)]
+                   if not gemini_file(gemini_body([(said, style)], voice)).exists()]
+        if missing:
+            sys.exit(f'Faltam {len(missing)} falas ({", ".join(missing[:8])}). Rode antes: tools/dub_gemini.py {script_path}')
     for sid, title, track, amb, visual, falas, effects in ep.SCENES:
         assert not acting or len(acting.ATUACAO[sid][1]) == len(falas), f'{sid}: direção e falas em quantidade diferente'
         assert not local or len(ep.DIRECAO[sid]) == len(falas), f'{sid}: direção e falas em quantidade diferente'
@@ -651,18 +762,21 @@ def build(script_path):
                 print(f'  {sid} {i + 1}/{len(falas)} {who}', flush=True)
             else:
                 audio = voice_chain(synth_line(kokoro, who, text, ep.VOICES), who)
+            audio = tempo(audio, ritmo)
             by_speaker.setdefault(who, []).append(audio)
-            at = cursor + gap
+            at = cursor + gap / ritmo
             cursor = at + len(audio) / SR
             lines.append({'who': who, 'text': text, 'start': at, 'end': cursor, 'audio': audio})
-        end = snap(cursor + ep.TAILS.get(sid, 0.7))
+        end = snap(cursor + ep.TAILS.get(sid, 0.7) / ritmo)
         cues = []
         for name, anchor, offset, gain in effects:
             base = start if anchor == 'start' else end if anchor == 'end' else lines[anchor]['start']
             if isinstance(offset, (str, tuple)):  # preso a uma palavra ou ao fim da fala
                 word, extra = offset if isinstance(offset, tuple) else (offset, 0.0)
                 ln = lines[anchor]
-                offset = extra + (ln['end'] - ln['start'] if word == '$' else word_time(ln['audio'], ln['text'], word))
+                offset = extra / ritmo + (ln['end'] - ln['start'] if word == '$' else word_time(ln['audio'], ln['text'], word))
+            else:
+                offset /= ritmo
             cues.append({'name': name, 'at': max(0.0, base + offset), 'gain': gain})
         scenes.append({'id': sid, 'title': title, 'music': track, 'amb': amb, 'visual': visual,
                        'start': start, 'end': end, 'lines': lines, 'cues': cues})

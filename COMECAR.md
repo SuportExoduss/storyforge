@@ -140,7 +140,7 @@ py -3.14 -m venv .venv
 .venv\Scripts\python -m pip install -r tools\requirements.txt
 ```
 
-A voz local e gratuita (Kokoro), usada no exemplo e nos rascunhos:
+A voz local e gratuita (Kokoro), usada no exemplo e por quem ainda não tem chave do Gemini:
 
 ```powershell
 .venv\Scripts\python -m pip install --no-deps --ignore-requires-python kokoro-onnx==0.6.1
@@ -174,6 +174,8 @@ notepad .env
 ```
 
 A chave é como uma senha: não mande para ninguém nem cole no chat. O `.env` não vai para o GitHub. A cobrança e os limites são do projeto Gemini, somando todo mundo que usa.
+
+Para publicar no YouTube, no Facebook e no Instagram pela Claude, as chaves das redes também vão no `.env`, colocadas por você. O passo a passo está em `docs/REDES.md`, seção 1. Pode ficar para quando o primeiro episódio estiver pronto.
 
 ## 7. Faça o vídeo de exemplo
 

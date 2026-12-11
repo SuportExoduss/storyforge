@@ -1,16 +1,19 @@
 import {fill, limb, line, oval, shape, type Ctx} from './drawCharacter';
 
-// Cachorro velho, preto e dourado (rottweiler com pastor alemão). Voltado para a direita.
-const COAT = '#2A2523';
-const FAR = '#1D1A19';
-const TAN = '#B98243';
-const GREY = '#9A8F86';
+// Padrão: cachorro velho, preto e dourado (rottweiler com pastor alemão). Voltado para a direita.
+export type DogCoat = {coat: string; far: string; tan: string; grey: string; scarf?: string};
+const OLD: DogCoat = {coat: '#2A2523', far: '#1D1A19', tan: '#B98243', grey: '#9A8F86'};
+let COAT = OLD.coat, FAR = OLD.far, TAN = OLD.tan, GREY = OLD.grey;
 
-export type DogState = {pose: 'lie' | 'sit' | 'walk'; walk?: number; eyeOpen: number; breath: number; wag?: number};
+export type DogState = {pose: 'lie' | 'sit' | 'walk'; walk?: number; eyeOpen: number; breath: number; wag?: number; coat?: DogCoat};
 
 const head = (ctx: Ctx, x: number, y: number, s: DogState) => {
   ctx.save();
   ctx.translate(x, y);
+  if (s.coat?.scarf) {
+    shape(ctx, 'M-58 24Q-6 74 46 40L52 66Q-4 104 -62 54Z', s.coat.scarf);
+    if (s.pose !== 'lie') shape(ctx, 'M-30 66L-4 128L22 72Z', s.coat.scarf);
+  }
   shape(ctx, 'M-44 -50Q-84 -44 -80 22Q-66 40 -46 14Z', FAR);
   shape(ctx, oval(0, 0, 62, 58), COAT);
   shape(ctx, 'M22 -8Q84 -12 98 12Q100 40 66 42Q30 46 14 26Z', TAN);
@@ -31,6 +34,7 @@ const head = (ctx: Ctx, x: number, y: number, s: DogState) => {
 const paw = (ctx: Ctx, x: number, y: number) => shape(ctx, `M${x - 20} ${y}Q${x - 18} ${y - 24} ${x + 6} ${y - 22}Q${x + 34} ${y - 18} ${x + 32} ${y}Z`, TAN);
 
 export const drawDog = (ctx: Ctx, s: DogState) => {
+  ({coat: COAT, far: FAR, tan: TAN, grey: GREY} = s.coat ?? OLD);
   const b = s.breath * 3;
   const wag = Math.sin(s.wag ?? 0) * 26;
   if (s.pose === 'lie') {

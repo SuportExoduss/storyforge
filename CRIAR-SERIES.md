@@ -81,5 +81,5 @@ Medidas do primeiro vídeo do estúdio: 25 cenas, 94 falas, **8:38**.
 
 - **Render:** 43 minutos num notebook com i5 de 8ª geração (cerca de 5 minutos por minuto de vídeo).
 - **Voz:** o Gemini dá 10 pedidos de voz por dia no nível gratuito e 100 com faturamento no primeiro nível. `dub_gemini.py` junta as falas de cada personagem para gastar poucos; testar vozes gasta 2 por personagem.
-- **Rascunho de graça:** com `VOZ = 'kokoro'` a voz é local e sem limite. Acerte texto e tempos assim e só depois duble no Gemini.
+- **Uma vez só:** o roteiro aprovado vai direto para a voz do Gemini (sem rascunho), e o vídeo já sai na velocidade final, 1,15x.
 - **Seu tempo:** aprovar roteiro, ouvir as vozes e assistir ao vídeo inteiro. Não pule.

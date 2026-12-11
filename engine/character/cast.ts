@@ -19,6 +19,11 @@ export type Character = {
   stubble?: boolean;
   mask?: boolean; // meia no rosto
   cap?: string;
+  helmet?: string;
+  headlamp?: boolean; // faixa na testa com lanterna acesa
+  glasses?: string; // cor da armação, com cordão
+  shawl?: string; // xale sobre os ombros
+  vest?: string; // colete aberto sobre a roupa, com faixa refletiva
   belly?: boolean;
 };
 

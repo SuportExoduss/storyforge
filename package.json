@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "remotion studio engine/index.ts",
     "validate": "tsc --noEmit",
-    "test": "node --test tests/pose.test.ts",
+    "test": "node --test tests/pose.test.ts tests/publicar.test.mjs",
     "preview": "remotion still engine/index.ts TestScene output/test-frame.png --frame=45",
     "sheet": "remotion still engine/index.ts CharacterSheet output/character-sheet.png",
     "render:scene": "remotion render engine/index.ts TestScene output/test-scene.mp4",

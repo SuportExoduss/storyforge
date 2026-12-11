@@ -39,7 +39,7 @@ export const VariantSheet = () => (
 
 /** Folha do elenco de uma série (Still `elenco-<serie>`), para aprovar os desenhos. */
 export const CastSheet = ({cast}: {cast: Record<string, Character>}) => (
-  <AbsoluteFill style={{background: PALETTE.paper, display: 'grid', gridTemplateColumns: 'repeat(5, 384px)', alignContent: 'center'}}>
+  <AbsoluteFill style={{background: PALETTE.paper, display: 'grid', gridTemplateColumns: 'repeat(5, 384px)', alignContent: 'center', justifyContent: 'center', zoom: Math.min(1, 2 / Math.ceil(Object.keys(cast).length / 5))}}>
     {Object.entries(cast).map(([id, character]) => (
       <div key={id} style={{display: 'flex', flexDirection: 'column', alignItems: 'center'}}>
         <Pose who={character} expression="neutral" w={384} h={490} originY={478} scale={0.54} />

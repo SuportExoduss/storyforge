@@ -1,8 +1,10 @@
 """Dubla no Gemini juntando as falas de cada personagem num pedido só (poupa a cota de pedidos) e recorta.
 
 Uso: .venv\\Scripts\\python -I -X utf8 tools\\dub_gemini.py projects\\<serie>\\<episodio>\\script.py [PERSONAGEM ...]
+Grava o que falta e já confere: o Gemini transcreve cada fala nova e aponta as que não batem com o roteiro.
+Com --plano, só diz quantos pedidos vai gastar e quantos já foram usados hoje.
 Com --elenco, gera a voz principal e a reserva de cada personagem em output/amostra-voz/elenco.
-Com --conferir, o Gemini transcreve cada fala recortada e aponta as que não batem com o roteiro.
+Com --conferir, confere de novo todas as falas (ou só as personagens ou falas citadas).
 Grava uma fala por arquivo no mesmo cache que o build_audio.py lê; o áudio bruto de cada pedido
 fica em cache/tts-gemini-lote, então refazer o corte não gasta cota.
 """
@@ -140,24 +142,37 @@ def words(text):
     return re.findall(r'[a-z0-9]+', ''.join(c for c in plain if not unicodedata.combining(c)))
 
 
-def check(script, model='gemini-3.5-flash', size=6, only=()):
-    """Transcreve cada fala recortada e mostra as que não batem com o roteiro (corte errado, palavra trocada)."""
-    lines = [line for line in episode_lines(script)[1] if line[-1].exists() and (not only or line[1] in only)]
+def transcribe(group, model):
+    """{número: o que se ouve} de cada fala do grupo."""
+    parts = [{'text': f'Há {len(group)} áudios. Transcreva em português exatamente o que se ouve em cada um, sem corrigir '
+                      'nem completar. Devolva um item por áudio, com o número dele em n; nunca divida nem junte áudios.'}]
+    for n, line in enumerate(group, 1):
+        parts += [{'text': f'Áudio {n}:'}, audio_part(line[-1])]
+    return {item['n']: item['texto'] for item in ask(model, parts, {'n': 'INTEGER', 'texto': 'STRING'}, len(group))}
+
+
+def score(said, got):
+    """Semelhança de 0 a 1; 0 também quando a primeira ou a última palavra não bate (corte errado)."""
+    a, b = words(said), words(got)
+    return difflib.SequenceMatcher(None, a, b).ratio() if a[:1] == b[:1] and a[-1:] == b[-1:] else 0.0
+
+
+def check(script, only=(), model='gemini-3.5-flash', size=6):
+    """Transcreve cada fala recortada e mostra as que não batem com o roteiro. `only` = personagens ou falas."""
+    lines = [line for line in episode_lines(script)[1]
+             if line[-1].exists() and (not only or line[0] in only or line[1] in only)]
     bad = 0
     for start in range(0, len(lines), size):
         group = lines[start:start + size]
-        parts = [{'text': f'Há {len(group)} áudios. Transcreva em português exatamente o que se ouve em cada um, sem corrigir '
-                          'nem completar. Devolva um item por áudio, com o número dele em n; nunca divida nem junte áudios.'}]
+        heard = transcribe(group, model)
         for n, line in enumerate(group, 1):
-            parts += [{'text': f'Áudio {n}:'}, audio_part(line[-1])]
-        heard = {item['n']: item['texto'] for item in ask(model, parts, {'n': 'INTEGER', 'texto': 'STRING'}, len(group))}
-        for n, (name, who, said, _, _) in enumerate(group, 1):
-            got = heard.get(n, '')
-            a, b = words(said), words(got)
-            score = difflib.SequenceMatcher(None, a, b).ratio()
-            if score < 0.9 or a[:1] != b[:1] or a[-1:] != b[-1:]:
+            name, who, said = line[:3]
+            if score(said, heard.get(n, '')) >= 0.9:
+                continue
+            got = next(iter(transcribe([line], model).values()), '')  # em grupo, palavras passam de um áudio a outro
+            if score(said, got) < 0.9:
                 bad += 1
-                print(f'{name} {who} {score:.2f}', f'  roteiro: {said}', f'  ouvido:  {got}', sep='\n', flush=True)
+                print(f'{name} {who}', f'  roteiro: {said}', f'  ouvido:  {got}', sep='\n', flush=True)
         print(f'conferidas {start + len(group)}/{len(lines)}', flush=True)
     print(f'{bad} fala(s) para revisar')
 
@@ -169,7 +184,7 @@ def write(files, data, rate, spans):
         ba.save(file, out.getvalue())
 
 
-def main(script, only):
+def main(script, only, plan=False):
     ep, lines = episode_lines(script)
     missing = {}
     for name, who, said, style, file in lines:
@@ -187,12 +202,19 @@ def main(script, only):
                 size = 0
             batches[-1][1].append(line)
             size += len(line[1])
-    print(f'{sum(len(b) for _, b in batches)} falas em {len(batches)} pedidos', flush=True)
-
-    for number, (who, lines) in enumerate(batches, 1):
+    jobs = []
+    for who, lines in batches:
         parts = [(said + (PAUSE if k < len(lines) - 1 else ''), style) for k, (_, said, style, _) in enumerate(lines)]
         body = ba.gemini_body(parts, ep.GEMINI[who])
-        raw = ba.gemini_file(body, 'tts-gemini-lote')
+        jobs.append((who, lines, body, ba.gemini_file(body, 'tts-gemini-lote')))
+    need, used = sum(not raw.exists() for *_, raw in jobs), ba.used_today()
+    print(f'{sum(len(b) for _, b in batches)} falas · {need} pedidos de voz · usados hoje: {used} de {ba.TTS_POR_DIA}', flush=True)
+    if plan:
+        return
+    if used + need > ba.TTS_POR_DIA:
+        sys.exit('Não cabe na cota de hoje: nada foi pedido. Rode depois das 05:00 (horário de Brasília).')
+
+    for number, (who, lines, body, raw) in enumerate(jobs, 1):
         if not raw.exists():
             blocks = ba.gemini_audio(body)
             audio = [wavfile.read(io.BytesIO(b)) for b in blocks]
@@ -214,12 +236,17 @@ def main(script, only):
         write([file for *_, file in lines], data, rate, spans)
         for (name, said, _, _), (a, b) in zip(lines, spans):
             print(f'  {name:12} {b - a:5.1f} s  {len(re.sub(r"<[^>]*>", "", said)) / (b - a):4.1f} car/s  {said[:60]}', flush=True)
+    new = {name for _, lines in batches for name, *_ in lines}
+    if new:
+        check(script, new)
 
 
 if __name__ == '__main__':
-    if '--elenco' in sys.argv:
+    flags = {a for a in sys.argv[2:] if a.startswith('--')}
+    only = set(sys.argv[2:]) - flags
+    if '--elenco' in flags:
         audition(sys.argv[1])
-    elif '--conferir' in sys.argv:
-        check(sys.argv[1])
+    elif '--conferir' in flags:
+        check(sys.argv[1], only)
     else:
-        main(sys.argv[1], set(sys.argv[2:]))
+        main(sys.argv[1], only, '--plano' in flags)

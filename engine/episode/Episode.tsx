@@ -41,6 +41,22 @@ export const pan = (f: number, a: number, b: number, from: Shot, to: Shot): Shot
   return [mix(from[0], to[0]), mix(from[1], to[1])];
 };
 
+/** O que uma cena recebe para desenhar o quadro `f` dela. */
+export const contexto = (scene: Timeline['scenes'][number], f: number): SceneCtx => {
+  const line = (i: number) => scene.lines[i].from;
+  return {
+    f,
+    dur: scene.duration,
+    line,
+    end: (i) => line(i) + scene.lines[i].duration,
+    cue: (name, n = 0) => scene.cues.filter((c) => c.name === name)[n].at,
+    mouth: (who) => {
+      const l = scene.lines.find((x) => x.who === who && f >= x.from && f < x.from + x.duration);
+      return l ? (l.mouth[f - l.from] ?? 0) : 0;
+    },
+  };
+};
+
 const Rig = ({cam: [position, look]}: {cam: Shot}) => {
   const camera = useThree((s) => s.camera);
   camera.position.set(...position);
@@ -54,18 +70,7 @@ export const Episode = ({timeline, scenes, audio, badge, noBadge = [], speakers 
   const {width, height} = useVideoConfig();
   const scene = timeline.scenes.find((s) => frame < s.from + s.duration) ?? timeline.scenes[timeline.scenes.length - 1];
   const f = frame - scene.from;
-  const line = (i: number) => scene.lines[i].from;
-  const d = scenes[scene.id]({
-    f,
-    dur: scene.duration,
-    line,
-    end: (i) => line(i) + scene.lines[i].duration,
-    cue: (name, n = 0) => scene.cues.filter((c) => c.name === name)[n].at,
-    mouth: (who) => {
-      const l = scene.lines.find((x) => x.who === who && f >= x.from && f < x.from + x.duration);
-      return l ? (l.mouth[f - l.from] ?? 0) : 0;
-    },
-  });
+  const d = scenes[scene.id](contexto(scene, f));
   const sub = timeline.subtitles.find((s) => frame >= s.from && frame < s.to + 3);
   const black = 1 - Math.min(1, (f + 1) / 7, (scene.duration - f) / 7);
 
